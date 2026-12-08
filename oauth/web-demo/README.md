@@ -2,17 +2,19 @@
 
 ## Description
 
-A minimal server-side web client that logs a user in through FieldTwin's
+A minimal browser-side web client that logs a user in through FieldTwin's
 OAuth2 authorization-code + PKCE flow and obtains a JWT for that user —
 useful as a reference for building a web app that needs to act as a real,
 logged-in FieldTwin user (as opposed to an iframe [integration](../../INTEGRATIONS.md),
 which is handed a JWT directly by FieldTwin without a login flow).
 
-`server.mjs` serves a "Log in" page, drives the authorization-code + PKCE
-exchange, and stores the resulting token pair server-side in a session
-(never in the URL or in a cookie itself). The logged-in page lets you test
-the token against the API, refresh it, log out, and view/revoke this app's
-own authorization.
+`app.js` runs in the browser. It drives the authorization-code + PKCE
+exchange and calls FieldTwin directly. It keeps the token pair in the
+browser, the same way the FieldTwin login does: `localStorage` key
+`credentials`, shape `{ "authenticated": { "token", "refresh_token" } }`.
+`server.mjs` only serves the page, `app.js` and the manifest. It holds no
+token. The logged-in page lets you test the token against the API, refresh
+it, log out, and view/revoke this app's own authorization.
 
 This demonstrates **FieldTwin's implementation** of the OAuth2
 authorization-code + PKCE flow. `/oauth/token` requests use
@@ -123,8 +125,25 @@ demo, everything else happens in the browser, not the terminal.
    `refresh_token`'s expiry), this app's own authorization (with a revoke
    button), and buttons to test/refresh the token or log out. **Refresh**
    gets a new `access_token` only and keeps reusing the same
-   `refresh_token` — see [Token lifetimes](#token-lifetimes). The raw access token is
-   **not** shown by default — see [Security notes](#security-notes).
+   `refresh_token` — see [Token lifetimes](#token-lifetimes). To see the raw
+   tokens, open the browser developer tools, Application, Local Storage,
+   `http://localhost:5555`, key `credentials`.
+5. **Log out** ends this login on FieldTwin. The demo sends its
+   `refresh_token` to `POST /oauth/revoke` (RFC 7009). The access token and
+   the refresh token of this login stop working. The demo then removes
+   `credentials` from `localStorage`. Other logins of the same user to this
+   app stay valid. **Revoke** is different: it ends every login of the user
+   to this app.
+6. **Log in again** starts a new login. The new token pair replaces the
+   current one in this browser. The earlier login stays valid on FieldTwin.
+   Connected Apps lists it until it expires or you sign it out there.
+
+All tabs of one browser profile share `credentials`, as with the FieldTwin
+login. A login, a refresh or a log out in one tab shows in the other tabs
+at once (the `storage` event). The demo serves its pages only on
+`http://localhost:<PORT>`, the origin of the redirect URI. A request to
+`127.0.0.1` gets a redirect to `localhost`. Each origin has its own
+`localStorage`.
 
 Fields relevant to OAuth, if registering by hand instead of by manifest:
 
@@ -136,6 +155,41 @@ Fields relevant to OAuth, if registering by hand instead of by manifest:
 | `redirectUris` | string[] | Must exactly match `http://localhost:<PORT>/callback`. |
 | `projectAllFromUser` | boolean | Set on the demo's manifest. This is an account-level client with no FieldTwin project of its own, so login mints an account-only token, and only `projectAllFromUser` gives that token the user's projects. `projectWideAccess` alone also passes registration, but the token then reaches no project and `GET /API/v2.0/users/whoami` lists none. |
 
+## Two logins to one app
+
+FieldTwin keeps one session per login. A user can log in to the same app
+twice, for example from two devices. Each login gets its own tokens. A new
+login does not end an earlier one. Ending one login does not end the other.
+
+The demo keeps its login in the `localStorage` of `http://localhost:5555`.
+All tabs and windows of one browser profile share it. Two tabs thus show the
+same login. A second login in one tab replaces the tokens of both tabs. The
+earlier login stays valid on FieldTwin, but the demo no longer holds its
+tokens. To use two logins side by side, use two separate storages: a normal
+window and a private window, or two browsers.
+
+1. Start the demo and register it, as in [Usage](#usage).
+2. In a normal window, open `http://localhost:5555/` and log in.
+3. In a private window, open `http://localhost:5555/` and log in as the same
+   FieldTwin user. The private window has no FieldTwin login yet, so sign in
+   to FieldTwin again first.
+4. In each window, click **Test JWT**. Both logins work.
+5. In the first window, click **Refresh**. The first login still works.
+6. In FieldTwin, open the user menu and the Connected Apps section. The demo
+   app shows two sessions, each with its start time.
+7. In the first window, click **Log out**. In the second window, click
+   **Test JWT**. The second login still works. Connected Apps now shows one
+   session.
+8. Log in again in the first window. In Connected Apps, click the sign-out
+   button of one session. Click **Test JWT** in each window. The signed-out
+   login gets HTTP 403. The other login still works.
+9. Click **Revoke** in one window. Click **Test JWT** in each window. Both
+   logins get HTTP 403.
+
+Connected Apps shows a label for each session: the redirect origin and the
+user agent of the code exchange. Two logins from the same browser get the
+same label. Use the start time to tell them apart.
+
 ## Environment variables
 
 | Variable | Default | Notes |
@@ -146,14 +200,21 @@ Fields relevant to OAuth, if registering by hand instead of by manifest:
 | `ACCOUNT_ID` | *(asked for on the home page)* | The account the customTab will be registered on. Set this to skip that form (still changeable later via **Reset account**). |
 | `MANIFEST_ID` | `oauth-demo-client` | The `id` advertised in the served manifest. |
 | `CLIENT_ID` | *(manifest's `id`)* | Override if you registered the custom tab under a different id than the manifest advertises. |
-| `UNSAFE_SHOW_TOKENS` | *(unset)* | Set to `1` to render the raw `access_token` on the logged-in page, for debugging. **Unsafe outside a local demo** — see [Security notes](#security-notes). The `refresh_token` is never rendered, regardless of this setting. |
+
+The server prints the FieldTwin login and backend URLs at start. Every page
+shows them at the top.
 
 ### Output
 
-Nothing is written to disk. Token pairs live in an in-memory session map,
-keyed by an opaque, `HttpOnly` session cookie. Sessions and in-flight login
-attempts expire on their own (see [Security notes](#security-notes)), and
-restarting the server drops everything immediately.
+Nothing is written to disk. The browser keeps the state of the demo:
+
+| Storage | Key | Content |
+| --- | --- | --- |
+| `localStorage` | `credentials` | The token pair and the `client_id` of the login. |
+| `localStorage` | `oauthDemoAccountId` | The account id entered on the home page. |
+| `sessionStorage` | `oauthDemoPending` | The PKCE `code_verifier`, the `state` and the `client_id` of a login in progress, in the tab that started it. |
+
+Restarting the server changes nothing in the browser.
 
 ## Token lifetimes
 
@@ -183,29 +244,24 @@ restarting the server drops everything immediately.
 - **The redirect from `/oauth/authorize` is a JSON response** the login
   frontend navigates itself — not an HTTP redirect — so a client shouldn't
   expect a `Location` header on that hop.
-- **Token pairs never appear in a URL and are never sent to the browser.**
-  They're stored server-side, keyed by an opaque `HttpOnly` session cookie,
-  so they can't leak through browser history, a `Referer` header, or an
-  access log. The logged-in page shows only the decoded JWT and API test
-  results by default. The raw `access_token` can be shown for debugging via
-  `UNSAFE_SHOW_TOKENS=1`, clearly labeled as unsafe when it is — the
-  `refresh_token` is never rendered, opt-in or not. Every authenticated
-  response also sends `Cache-Control: no-store, private` and
-  `Pragma: no-cache` so it isn't retained by the browser or an intermediary.
-- **Sessions expire.** In-memory sessions and pending logins are capped in
-  count and pruned on a timer, and `Log out` deletes a session immediately
-  rather than waiting for it to expire or for the server to restart. This is
-  demo-only bookkeeping — size a real deployment's session lifetime to its
-  actual session policy. A session can't usefully outlive its
-  `refresh_token`, which ends 7 days after the user approved.
-- **State-changing requests carry a per-session CSRF token**, embedded as a
-  hidden form field and checked on every `POST`, and the `Origin` header is
-  checked against this demo's own origin as defense in depth. `SameSite=Lax`
-  alone isn't enough, since cookies aren't isolated by port and another
-  localhost application can still count as "same-site". `POST /account` and
-  a pre-login `POST /account/reset` have no session yet to carry a CSRF
-  token, so they rely on the `Origin` check alone — setting/clearing which
-  account id this demo uses isn't itself a sensitive action.
+- **The tokens are in `localStorage`.** Any script that runs on the demo's
+  origin can read them. The FieldTwin login has the same exposure. The demo
+  limits it with a `Content-Security-Policy`: only `app.js` of the demo's
+  own origin runs, and the page connects only to the FieldTwin backend. The
+  page builds its content with DOM text nodes, never with HTML strings from
+  data. A real app must keep the same rules: no third-party script, no
+  inline script, no HTML from data.
+- **Token pairs never appear in a URL.** After the login, `app.js` removes
+  the `code` and the `state` from the address bar and from the history. The
+  page is served with `Referrer-Policy: no-referrer` and
+  `Cache-Control: no-store`.
+- **The browser calls FieldTwin directly.** The FieldTwin backend answers
+  cross-origin requests, so `app.js` needs no server of its own to hold
+  the tokens.
+- **Log out ends the login on FieldTwin.** It sends `POST /oauth/revoke`,
+  then removes the tokens from `localStorage`. Removing the tokens alone
+  would leave the login valid on FieldTwin until its `refresh_token`
+  expires, 7 days after the user approved.
 - **The server only binds to `127.0.0.1`**, matching the loopback-client
   model (RFC 8252 §7.3) — it isn't reachable from other devices on the
   network.
