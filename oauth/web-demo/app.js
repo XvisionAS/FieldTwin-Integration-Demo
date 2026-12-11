@@ -342,12 +342,19 @@ async function fillAuthorization(container, credentials) {
   }
   const items = apps.map((app) => {
     const onclick = () => runAction(() => revokeApp(credentials, app.clientId))
-    const sessionCount = app.sessions ? ` - ${app.sessions.length} live login(s)` : ''
+    // Each live login of the app is one session, oldest first.
+    // "current" marks the session of this token.
+    const sessions = app.sessions || []
+    const sessionItems = sessions.map((session) => {
+      const marker = session.current ? ' (this login)' : ''
+      return el('li', {}, `started ${session.startedAt} - ${session.label}${marker}`)
+    })
     return el(
       'li',
       { style: 'margin-bottom: 0.5em;' },
-      `${app.name || app.clientId} - granted ${app.grantedAt || 'unknown'}${sessionCount} `,
-      el('button', { onclick }, 'Revoke')
+      `${app.name || app.clientId} - ${sessions.length} live login(s) `,
+      el('button', { onclick }, 'Revoke (ends every login)'),
+      el('ul', {}, ...sessionItems)
     )
   })
   container.replaceChildren(el('ul', {}, ...items))

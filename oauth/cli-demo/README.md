@@ -138,7 +138,9 @@ What next?
   endpoints a user has for any client they've approved. The backend
   restricts an integration-scoped token to seeing and revoking only its own
   authorization, so this normally shows at most one entry, not every app
-  you've connected — the full list is only available through your
+  you've connected. The entry lists each live login of the app, with its
+  start time and label, and marks this one "(this login)". The revoke
+  ends every login of the app — the full list is only available through your
   FieldTwin account's own interactive UI/session.
 
 ### Environment variables
@@ -162,7 +164,7 @@ the life of the process.
   (`grant_type=refresh_token`). The response carries a new `access_token`
   only — never a new `refresh_token` — so keep reusing the one from the
   login.
-- **`refresh_token`: 7 days from when the user approved**, and never
+- **`refresh_token`: 7 days from the login (the code exchange)**, and never
   renewed. Refreshing more often doesn't extend it; once it expires,
   `/oauth/token` answers `invalid_grant` and the user has to log in (and
   approve) again. The demo shows this as "login valid until". Both

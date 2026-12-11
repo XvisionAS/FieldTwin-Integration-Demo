@@ -122,9 +122,10 @@ demo, everything else happens in the browser, not the terminal.
    either way.
 4. After approving the consent screen you land on a logged-in page showing
    the decoded JWT, when the login ends ("Login valid until", the
-   `refresh_token`'s expiry), this app's own authorization (with a revoke
-   button), and buttons to test/refresh the token or log out. **Refresh**
-   gets a new `access_token` only and keeps reusing the same
+   `refresh_token`'s expiry), this app's own authorization with its live
+   logins (this login is marked "(this login)", and a revoke button ends
+   every login of the app), and buttons to test/refresh the token or log
+   out. **Refresh** gets a new `access_token` only and keeps reusing the same
    `refresh_token` — see [Token lifetimes](#token-lifetimes). To see the raw
    tokens, open the browser developer tools, Application, Local Storage,
    `http://localhost:5555`, key `credentials`.
@@ -222,7 +223,7 @@ Restarting the server changes nothing in the browser.
   (`grant_type=refresh_token`). The response carries a new `access_token`
   only — never a new `refresh_token` — so keep reusing the one from the
   login.
-- **`refresh_token`: 7 days from when the user approved**, and never
+- **`refresh_token`: 7 days from the login (the code exchange)**, and never
   renewed. Refreshing more often doesn't extend it; once it expires,
   `/oauth/token` answers `invalid_grant` and the user has to log in (and
   approve) again. The demo shows this as "login valid until". Both
@@ -261,17 +262,18 @@ Restarting the server changes nothing in the browser.
 - **Log out ends the login on FieldTwin.** It sends `POST /oauth/revoke`,
   then removes the tokens from `localStorage`. Removing the tokens alone
   would leave the login valid on FieldTwin until its `refresh_token`
-  expires, 7 days after the user approved.
+  expires, 7 days after the login.
 - **The server only binds to `127.0.0.1`**, matching the loopback-client
   model (RFC 8252 §7.3) — it isn't reachable from other devices on the
   network.
 - **Revocation is immediate.** Deleting the custom tab, or the user revoking
-  their own grant via `POST /oauth/authorizations/:clientId/revoke`, is
+  the app via `POST /oauth/authorizations/:clientId/revoke` (this ends
+  every login of the user to the app), is
   checked on every call to any FieldTwin backend or API route and on every
   refresh — click **Test JWT**
   after revoking from another tab to see it take effect immediately, even
   on an otherwise-unexpired token.
 - **"This app's authorization"** reflects only what this integration-scoped
-  token can see — the backend restricts it to its own grant, not every app
+  token can see — the backend restricts it to its own app, not every app
   you've connected. To see or manage everything you've connected, use your
   FieldTwin account's own interactive UI/session.
