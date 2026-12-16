@@ -184,9 +184,9 @@ window and a private window, or two browsers.
    session.
 8. Log in again in the first window. In Connected Apps, click the sign-out
    button of one session. Click **Test JWT** in each window. The signed-out
-   login gets HTTP 403. The other login still works.
+   login gets HTTP 401. The other login still works.
 9. Click **Revoke** in one window. Click **Test JWT** in each window. Both
-   logins get HTTP 403.
+   logins get HTTP 401.
 
 Connected Apps shows a label for each session: the redirect origin and the
 user agent of the code exchange. Two logins from the same browser get the
