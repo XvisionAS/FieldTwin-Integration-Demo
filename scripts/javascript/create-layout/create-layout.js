@@ -48,10 +48,11 @@ const main = async () => {
     console.log(`# well head: ${payload.name}`)
     // create well without the well bores
     payload.kind = payload.kind && payload.kind.id
+    // read the well bores before they are removed from the well payload
+    const wellBores = payload.wellBores || []
     deleteCommonAttributes(payload)
     delete payload.wellBores
     delete payload.activeWellBore
-    const wellBores = payload.wellBores || []
 
     const well = await axios({
       method: 'post',
