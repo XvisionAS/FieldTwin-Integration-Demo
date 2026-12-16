@@ -133,8 +133,9 @@ demo, everything else happens in the browser, not the terminal.
    `refresh_token` to `POST /oauth/revoke` (RFC 7009). The access token and
    the refresh token of this login stop working. The demo then removes
    `credentials` from `localStorage`. Other logins of the same user to this
-   app stay valid. **Revoke** is different: it ends every login of the user
-   to this app.
+   app stay valid. A `5xx` answer or a network failure ends nothing. The
+   demo then keeps the tokens. Log out again later. **Revoke** is
+   different: it ends every login of the user to this app.
 6. **Log in again** starts a new login. The new token pair replaces the
    current one in this browser. The earlier login stays valid on FieldTwin.
    Connected Apps lists it until it expires or you sign it out there.
@@ -262,17 +263,23 @@ Restarting the server changes nothing in the browser.
 - **Log out ends the login on FieldTwin.** It sends `POST /oauth/revoke`,
   then removes the tokens from `localStorage`. Removing the tokens alone
   would leave the login valid on FieldTwin until its `refresh_token`
-  expires, 7 days after the login.
+  expires, 7 days after the login. A `5xx` answer, for example
+  `503 temporarily_unavailable`, ends nothing. A network failure ends
+  nothing. In both cases the demo keeps the tokens. Log out again later.
+  A refresh that gets a `5xx` answer changes nothing. Refresh again later.
 - **The server only binds to `127.0.0.1`**, matching the loopback-client
   model (RFC 8252 §7.3) — it isn't reachable from other devices on the
   network.
-- **Revocation is immediate.** Deleting the custom tab, or the user revoking
+- **Revocation is immediate for requests.** Deleting the custom tab, or the user revoking
   the app via `POST /oauth/authorizations/:clientId/revoke` (this ends
   every login of the user to the app), is
-  checked on every call to any FieldTwin backend or API route and on every
+  checked on every FieldTwin backend and API request and on every
   refresh — click **Test JWT**
   after revoking from another tab to see it take effect immediately, even
-  on an otherwise-unexpired token.
+  on an otherwise-unexpired token. The change-feed websocket is the
+  exception. It checks the token once, when the feed opens. It does not
+  check the login. An access token of an ended login can open a feed until
+  the token expires. An open feed stays open after the login ends.
 - **"This app's authorization"** reflects only what this integration-scoped
   token can see — the backend restricts it to its own app, not every app
   you've connected. To see or manage everything you've connected, use your

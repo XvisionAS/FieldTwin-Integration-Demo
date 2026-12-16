@@ -172,6 +172,10 @@ async function refresh(credentials) {
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: refreshBody,
   })
+  // A 5xx answer changes nothing. Keep the refresh token.
+  if (response.status >= 500) {
+    return `Refresh failed: FieldTwin could not check this login now (HTTP ${response.status}). Refresh again later.`
+  }
   if (!response.ok) {
     const reason = await readError(response)
     return `Refresh failed: ${reason}. Log in again.`
@@ -207,26 +211,30 @@ async function logOut(credentials) {
     client_id: credentials.clientId,
   }).toString()
   let message
+  // A 5xx answer or a network failure ends nothing. Keep the tokens.
+  let isRetryLater = false
   try {
     const response = await fetch(`${config.backendUrl}/oauth/revoke`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: revokeBody,
     })
-    const text = await response.text()
     if (response.ok) {
       message = 'Logged out. This login ended on FieldTwin. Its tokens no longer work.'
-    } else if (text.includes('unsupported_token_type')) {
-      // A token from an older backend has no session. Only "Revoke" ends it.
-      message = 'Logged out here. FieldTwin cannot end this login alone. Use "Revoke" to end all logins of this app.'
+    } else if (response.status >= 500) {
+      isRetryLater = true
+      message = `FieldTwin could not end this login now (HTTP ${response.status}). The tokens are kept. Log out again later.`
     } else {
-      message = `Logged out here. FieldTwin did not end this login: POST /oauth/revoke -> HTTP ${response.status}.`
+      const reason = await readError(response)
+      message = `Logged out here. FieldTwin did not end this login: POST /oauth/revoke -> ${reason}.`
     }
   } catch (e) {
-    message = `Logged out here. Could not reach FieldTwin to end this login: ${e.message}`
+    isRetryLater = true
+    message = `Could not reach FieldTwin to end this login: ${e.message}. The tokens are kept. Log out again later.`
   }
-  // Forget the tokens in all cases.
-  localStorage.removeItem(CREDENTIALS_KEY)
+  if (!isRetryLater) {
+    localStorage.removeItem(CREDENTIALS_KEY)
+  }
   return message
 }
 
