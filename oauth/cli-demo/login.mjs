@@ -190,7 +190,16 @@ async function listAuthorizations(accessToken) {
   if (!apps.length) {
     console.log('No authorization found for this app - it may already have been revoked.')
   } else {
-    apps.forEach((app, i) => console.log(`${i + 1}. ${app.clientId} (${app.name || 'unnamed'}) - granted ${app.grantedAt}`))
+    apps.forEach((app, i) => {
+      // Each live login of the app is one session, oldest first.
+      // "current" marks the session of this token.
+      const sessions = app.sessions || []
+      console.log(`${i + 1}. ${app.clientId} (${app.name || 'unnamed'}) - ${sessions.length} live login(s)`)
+      sessions.forEach((session) => {
+        const marker = session.current ? ' (this login)' : ''
+        console.log(`   started ${session.startedAt} - ${session.label}${marker}`)
+      })
+    })
   }
   return apps
 }
